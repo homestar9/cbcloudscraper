@@ -7,6 +7,8 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+## [2.0.0-beta.1] - 2026-12-24
+
 ### Changed
 
 - The Windows helper now ships inside the ForgeBox package, in `bin/win64`. `box install` delivers it, so the module no longer needs to download it from GitHub on the first request. The package grows from about 75 KB to about 22 MB.

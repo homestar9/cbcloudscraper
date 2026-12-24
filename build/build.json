@@ -30,8 +30,7 @@
         "^\\..*"
     ],
     "excludesAdd":[
-        "^engine$",
-        "^bin$"
+        "^engine$"
     ],
     "engines":[
         { "name":"Lucee 6", "configFile":"server-lucee@6.json" },

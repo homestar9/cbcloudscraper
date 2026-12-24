@@ -63,6 +63,11 @@ if (-not $SkipBinaryBuild) {
 }
 if (-not (Test-Path $Exe)) { throw "Binary not found at $Exe. Run without -SkipBinaryBuild." }
 
+# The whole bin folder ships inside the ForgeBox package. Stop if it holds anything except
+# win64, such as a copy set aside during testing, so that copy is not published.
+$Stray = Get-ChildItem -Force (Join-Path $RepoRoot "bin") | Where-Object { $_.Name -ne "win64" }
+if ($Stray) { throw "bin contains items other than win64: $($Stray.Name -join ', '). Remove them before releasing." }
+
 # The binary zip is built later (step 4), after the release kit runs. The kit rewrites the
 # .artifacts directory, so a zip written here (under .artifacts\binary) would be deleted before
 # the upload step. Building it after the kit keeps the file in place for the upload.

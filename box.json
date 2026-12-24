@@ -22,10 +22,9 @@
 	},
 	"ignore" : [
 		"**/.*",
-		"test-harness",
-		"engine",
-		"bin",
-		"build",
+		"/test-harness",
+		"/engine",
+		"/build",
 		"/server*.json"
 	],
 	"scripts" : {

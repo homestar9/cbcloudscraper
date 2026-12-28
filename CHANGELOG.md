@@ -7,6 +7,8 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-28
+
 ### Removed
 
 These changes can break an application. Read them before you update from 1.x.

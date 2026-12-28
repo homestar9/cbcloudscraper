@@ -21,8 +21,8 @@ modules/**
 # log files
 logs/**
 
-# Built binary: never committed. It is downloaded from GitHub Releases on first use
-# (see models/BinaryProvisioner.cfc), or built locally with build/build-binary.ps1.
+# Built binary: never committed. Build it with build/build-binary.ps1. A release puts it in
+# the package (see RELEASE.md).
 bin/**
 
 # Python worker: virtual environment and build artifacts

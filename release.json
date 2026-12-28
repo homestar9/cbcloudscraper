@@ -1,0 +1,35 @@
+{
+    "requires":"3.10.0",
+    "branch":"master",
+    "prereleaseBranches":[
+        "develop"
+    ],
+    "changelog":"CHANGELOG.md",
+    "runTests":true,
+    "testRunner":"/tests/runner.cfm",
+    "engines":[
+        {
+            "name":"Lucee 6",
+            "configFile":"server-lucee@6.json"
+        },
+        {
+            "name":"Adobe 2023",
+            "configFile":"server-adobe@2023.json"
+        },
+        {
+            "name":"Adobe 2025",
+            "configFile":"server-adobe@2025.json"
+        },
+        {
+            "name":"BoxLang CFML",
+            "configFile":"server-boxlang-cfml@1.json"
+        }
+    ],
+    "publish":{
+        "forgebox":true,
+        "github":true
+    },
+    "hooks":{
+        "beforePublish":"run-script package:check"
+    }
+}

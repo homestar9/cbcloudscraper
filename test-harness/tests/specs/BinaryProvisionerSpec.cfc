@@ -1,9 +1,8 @@
 /**
- * Tests BinaryProvisioner without downloading files.
+ * Tests BinaryProvisioner.
  *
- * These tests cover paths that do not need the network. They check a custom executable path, a
- * missing custom executable, disabled automatic downloads, and matching or outdated version tags.
- * Test the real download manually with a published GitHub Release.
+ * The tests point the provisioner at a temporary module folder, so they do not need the built
+ * executable. They cover a custom executable path and the executable that ships with the module.
  */
 component extends="coldbox.system.testing.BaseTestCase" appMapping="root" {
 
@@ -16,150 +15,73 @@ component extends="coldbox.system.testing.BaseTestCase" appMapping="root" {
 	}
 
 	function run(){
-		// Path to the executable created by a local Windows build
-		var localBinary    = expandPath( "/cbcloudscraper/bin/win64/cbcloudscraper.exe" );
-		var hasLocalBinary = fileExists( localBinary );
-
-		// Create a directory and its parents. directoryCreate() with extra arguments
-		// does not compile on Adobe ColdFusion, so use java.io.File.mkdirs() here.
-		var makeDirs = function( required string path ){
-			createObject( "java", "java.io.File" ).init( arguments.path ).mkdirs();
-		};
-
-		// Create a fake Windows executable and optional version tag in a test directory.
-		var stageBinary = function( required string baseDir, string tag = "" ){
-			var platformDir = arguments.baseDir & "/win64";
-			makeDirs( platformDir );
-			fileWrite( platformDir & "/cbcloudscraper.exe", "not a real binary" );
-			if ( len( arguments.tag ) ) {
-				fileWrite( platformDir & "/.cbcloudscraper-version", arguments.tag );
-			}
-		};
+		// The folder and file name the provisioner looks for on this operating system.
+		var osName       = server.os.name;
+		var relativePath = "bin/linux64/cbcloudscraper";
+		if ( findNoCase( "Windows", osName ) ) {
+			relativePath = "bin/win64/cbcloudscraper.exe";
+		} else if ( findNoCase( "Mac", osName ) || findNoCase( "Darwin", osName ) ) {
+			relativePath = "bin/mac/cbcloudscraper";
+		}
 
 		describe( "BinaryProvisioner", function(){
 			var provisioner = "";
 			var settings    = "";
-			var saved       = {};
+			var savedPath   = "";
+			var fakeRoot    = "";
 
 			beforeEach( function(){
 				provisioner = getInstance( "BinaryProvisioner@cbcloudscraper" );
 				settings    = getInstance( dsl = "coldbox:moduleSettings:cbcloudscraper" );
-				// Save shared settings so afterEach() can restore them after every test.
-				saved       = {
-					"binaryPath"         : settings.binaryPath,
-					"binaryDirectory"    : settings.binaryDirectory,
-					"binaryReleaseTag"   : settings.binaryReleaseTag,
-					"autoDownloadBinary" : settings.autoDownloadBinary
-				};
+				savedPath   = settings.binaryPath;
+
+				// Use an empty temporary folder as the module root. directoryCreate() with extra
+				// arguments does not compile on Adobe ColdFusion, so use java.io.File.mkdirs().
+				fakeRoot = replace( getTempDirectory(), "\", "/", "all" );
+				fakeRoot = reReplace( fakeRoot, "/$", "" ) & "/cbcs-root-" & createUUID();
+				createObject( "java", "java.io.File" ).init( javacast( "string", fakeRoot ) ).mkdirs();
+				provisioner.setModuleRoot( fakeRoot );
 			} );
 
 			afterEach( function(){
-				settings.binaryPath         = saved.binaryPath;
-				settings.binaryDirectory    = saved.binaryDirectory;
-				settings.binaryReleaseTag   = saved.binaryReleaseTag;
-				settings.autoDownloadBinary = saved.autoDownloadBinary;
-			} );
-
-			it( "returns an explicitly configured binary that exists", function(){
-				var fake = getTempDirectory() & "cbcs-fake-" & createUUID() & ".exe";
-				fileWrite( fake, "not a real binary" );
-				try {
-					settings.binaryPath = fake;
-					expect( provisioner.ensureBinary() ).toBe( fake );
-				} finally {
-					fileDelete( fake );
+				// The provisioner and the settings are shared. Restore them for later tests.
+				settings.binaryPath = savedPath;
+				provisioner.setModuleRoot( "" );
+				if ( directoryExists( fakeRoot ) ) {
+					directoryDelete( fakeRoot, true );
 				}
 			} );
 
+			it( "returns an explicitly configured binary that exists", function(){
+				var fake = fakeRoot & "/custom.exe";
+				fileWrite( fake, "not a real binary" );
+				settings.binaryPath = fake;
+				expect( provisioner.ensureBinary() ).toBe( fake );
+			} );
+
 			it( "throws when the explicit binary path does not exist", function(){
-				settings.binaryPath = "Z:/nope/cbcloudscraper.exe";
+				settings.binaryPath = fakeRoot & "/nope/cbcloudscraper.exe";
 				expect( function(){
 					provisioner.ensureBinary();
 				} ).toThrow( type = "cbcloudscraper.BinaryUnavailable" );
 			} );
 
-			it( "throws when auto-download is off and no binary is present", function(){
-				var emptyDir = getTempDirectory() & "cbcs-empty-" & createUUID();
-				makeDirs( emptyDir );
-				try {
-					settings.binaryPath         = "";
-					settings.binaryDirectory    = emptyDir;
-					settings.autoDownloadBinary = false;
-					expect( function(){
-						provisioner.ensureBinary();
-					} ).toThrow( type = "cbcloudscraper.BinaryUnavailable" );
-				} finally {
-					directoryDelete( emptyDir, true );
-				}
+			it( "returns the binary that ships with the module", function(){
+				var bundled = fakeRoot & "/" & relativePath;
+				createObject( "java", "java.io.File" )
+					.init( javacast( "string", getDirectoryFromPath( bundled ) ) )
+					.mkdirs();
+				fileWrite( bundled, "not a real binary" );
+				settings.binaryPath = "";
+				expect( provisioner.ensureBinary() ).toBe( bundled );
 			} );
 
-			it( "treats a binary with a matching version stamp as current (no download)", function(){
-				var dir = getTempDirectory() & "cbcs-stamp-" & createUUID();
-				stageBinary( dir, "v1.0.0" );
-				try {
-					settings.binaryPath         = "";
-					settings.binaryDirectory    = dir;
-					settings.binaryReleaseTag   = "v1.0.0";
-					settings.autoDownloadBinary = false; // This test must use the existing executable.
-					var resolved                = replace( provisioner.ensureBinary(), "\", "/", "all" );
-					expect( resolved ).toBe(
-						replace(
-							dir & "/win64/cbcloudscraper.exe",
-							"\",
-							"/",
-							"all"
-						)
-					);
-				} finally {
-					directoryDelete( dir, true );
-				}
+			it( "throws when the module has no binary", function(){
+				settings.binaryPath = "";
+				expect( function(){
+					provisioner.ensureBinary();
+				} ).toThrow( type = "cbcloudscraper.BinaryUnavailable" );
 			} );
-
-			it( "treats a binary with a stale version stamp as not current", function(){
-				var dir = getTempDirectory() & "cbcs-stale-" & createUUID();
-				stageBinary( dir, "v0.0.1" ); // This tag is older than the requested version.
-				try {
-					settings.binaryPath         = "";
-					settings.binaryDirectory    = dir;
-					settings.binaryReleaseTag   = "v1.0.0";
-					settings.autoDownloadBinary = false; // Report the outdated cache instead of replacing it.
-					expect( function(){
-						provisioner.ensureBinary();
-					} ).toThrow( type = "cbcloudscraper.BinaryUnavailable" );
-				} finally {
-					directoryDelete( dir, true );
-				}
-			} );
-
-			it( "status() reports the installed and wanted versions and in-sync state", function(){
-				var dir = getTempDirectory() & "cbcs-status-" & createUUID();
-				stageBinary( dir, "v1.0.0" );
-				try {
-					settings.binaryPath       = "";
-					settings.binaryDirectory  = dir;
-					settings.binaryReleaseTag = "v1.0.0";
-					var report                = provisioner.status();
-					expect( report.present ).toBeTrue();
-					expect( report.installedTag ).toBe( "v1.0.0" );
-					expect( report.targetTag ).toBe( "v1.0.0" );
-					expect( report.inSync ).toBeTrue();
-				} finally {
-					directoryDelete( dir, true );
-				}
-			} );
-
-			it(
-				title = "returns the locally built (unstamped) binary without downloading",
-				skip  = !hasLocalBinary,
-				body  = function(){
-					settings.binaryPath      = "";
-					settings.binaryDirectory = ""; // Use the module's bin directory.
-					// Normalize separators before comparing the paths. The provisioner joins paths with
-					// forward slashes, while expandPath uses Windows backslashes.
-					var resolved             = replace( provisioner.ensureBinary(), "\", "/", "all" );
-					expect( resolved ).toBe( replace( localBinary, "\", "/", "all" ) );
-				}
-			);
 		} );
 	}
 

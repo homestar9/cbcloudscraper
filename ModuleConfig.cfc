@@ -24,7 +24,7 @@ component {
 	 * Set the module's default options.
 	 *
 	 * An application can override these options in moduleSettings.cbcloudscraper inside
-	 * config/ColdBox.cfc. BinaryProvisioner finds or downloads the executable on the first request.
+	 * config/ColdBox.cfc. BinaryProvisioner finds the executable on each request.
 	 */
 	function configure(){
 		var tmpRoot        = createObject( "java", "java.lang.System" ).getProperty( "java.io.tmpdir" );
@@ -32,18 +32,9 @@ component {
 
 		settings = {
 			// Binary setup
-			// Git does not store the executable. The module downloads it from GitHub Releases
-			// on the first request and then caches it. Set binaryPath to use your own executable.
-			// A custom path is useful on a server that cannot download files from the internet.
-			"binaryPath"             : "", // Leave empty to find or download the executable.
-			"binaryDirectory"        : "", // Leave empty to use this module's bin directory.
-			"autoDownloadBinary"     : true, // Set false when you provide the executable yourself.
-			"binaryBaseURL"          : "", // Leave empty to use repository.url from box.json.
-			"binaryReleaseTag"       : "", // Leave empty to use "v" plus the module version.
-			"verifyChecksum"         : true,
-			// Set strictChecksum to true to stop the install when the .sha256 file cannot be read.
-			// When false, the module logs a warning and installs the executable without verifying it.
-			"strictChecksum"         : false,
+			// The Windows executable ships with the module, in bin/win64. Set binaryPath to use your
+			// own executable, such as one built for another operating system.
+			"binaryPath"             : "", // Leave empty to use the executable in the module.
 			// Request defaults
 			"defaultTimeout"         : 30, // Maximum request time in seconds.
 			// Use this timeout when downloadTo is set and the request has no timeout.
@@ -74,7 +65,7 @@ component {
 	/**
 	 * Create the directories that the module needs when ColdBox loads the module.
 	 *
-	 * This method does not check the executable. BinaryProvisioner checks it on the first request.
+	 * This method does not check the executable. BinaryProvisioner checks it on each request.
 	 */
 	function onLoad(){
 		makeDirectory( settings.workingDirectory );
@@ -84,7 +75,6 @@ component {
 		if ( settings.cookieCache.enabled ?: false ) {
 			makeDirectory( cookieDir );
 		}
-		// BinaryProvisioner checks the executable on the first request.
 	}
 
 	/**

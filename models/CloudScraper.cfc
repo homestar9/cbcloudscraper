@@ -90,10 +90,10 @@ component singleton accessors="true" {
 	}
 
 	/**
-	 * Find or download the executable without making an HTTP request. Call this during startup or
-	 * from a scheduled task when the first real request should not wait for a download.
+	 * Find the executable without making an HTTP request. Call this during startup to learn at
+	 * once when the executable is missing. Throws cbcloudscraper.BinaryUnavailable in that case.
 	 *
-	 * @return The absolute path to the ready-to-run executable.
+	 * @return The absolute path to the executable.
 	 */
 	string function warmup(){
 		return binaryProvisioner.ensureBinary();
@@ -134,7 +134,7 @@ component singleton accessors="true" {
 		req[ "downloadPartPath" ] = partPath;
 
 		try {
-			// Find or download the executable. The catch block below reports any setup failure.
+			// Find the executable. The catch block below reports any setup failure.
 			var binary = binaryProvisioner.ensureBinary();
 
 			acquired = acquireSlot();
@@ -526,7 +526,7 @@ component singleton accessors="true" {
 		// An older worker returned the body to CFML. Write the file here for compatibility.
 		// This path still uses memory for the full body.
 		logger.warn(
-			"cbcloudscraper wrote the downloadTo file itself because the helper executable is older than this module and does not support downloads. Update the helper to get the memory savings. Run CloudScraper.warmup() after clearing the bin directory, or set autoDownloadBinary to true."
+			"cbcloudscraper wrote the downloadTo file itself because the helper executable is older than this module and does not support downloads. Update the helper to get the memory savings. If binaryPath is set, point it at a current helper or clear it. Otherwise run 'box install cbcloudscraper --force'."
 		);
 
 		// Older workers cannot identify a Cloudflare challenge before returning the body to CFML.

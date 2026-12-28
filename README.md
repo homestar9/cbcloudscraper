@@ -61,13 +61,8 @@ When you add the module to an application that is already running, restart the s
 A framework reinit (`?fwreinit=1`) is not enough to register a new module and can leave the
 application unable to serve requests until the next restart.
 
-The first request downloads the helper program from the matching GitHub Release. The module
-checks the download and stores it in the module's `bin/` directory. Later requests use the stored
-copy.
-
-Your server needs outbound HTTPS access to GitHub for this first download. See
-[Use the module without GitHub access](#use-the-module-without-github-access) if your server
-cannot reach GitHub.
+The Windows helper program ships inside the module, so there is nothing else to install. See
+[The helper program](#the-helper-program).
 
 ## Make a GET request
 
@@ -201,16 +196,15 @@ A binary body is sent without changing its bytes.
 
 ### `warmup()`
 
-`warmup()` makes sure the helper program is installed. It does not send an HTTP request. Use it
-during deployment or application startup when you do not want the first real request to wait for
-the download.
+`warmup()` checks that the helper program is there. It does not send an HTTP request. Use it
+during application startup to find a missing helper before the first real request.
 
 ```cfc
 getInstance( "CloudScraper@cbcloudscraper" ).warmup();
 ```
 
-The method returns the full path to the helper program. It throws an exception if the helper
-cannot be found or downloaded.
+The method returns the full path to the helper program. It throws
+`cbcloudscraper.BinaryUnavailable` if the helper cannot be found.
 
 ## Request options
 
@@ -374,116 +368,48 @@ if ( result.ok && !result.downloadStreamed ) {
 }
 ```
 
-## Install or update the helper before a request
+## The helper program
 
-The automatic first-request download is enough for most applications. You can also run the
-included CommandBox task from your application directory.
+The Windows helper program ships inside the module, in `bin/win64`. `box install` delivers it
+with the rest of the module. The module does not download anything when it runs, so your server
+does not need access to GitHub.
 
-Check the installed version without downloading anything:
+When you update the module with `box update cbcloudscraper`, the helper is updated with it.
 
-```bash
-box task run taskFile=modules/cbcloudscraper/tasks/Binary.cfc :action=status
-```
-
-Download the helper now, even if the correct version is already installed:
+If the helper is missing, each request fails with `cbcloudscraper.BinaryUnavailable`. Install the
+module again to fix this:
 
 ```bash
-box task run taskFile=modules/cbcloudscraper/tasks/Binary.cfc :action=install
+box install cbcloudscraper --force
 ```
 
-Download only when the installed version is missing or out of date:
+Call `warmup()` from your application's startup code to find a missing helper at startup instead
+of at the first request.
 
-```bash
-box task run taskFile=modules/cbcloudscraper/tasks/Binary.cfc :action=update
+### Use your own helper
+
+Set `binaryPath` to the full path of a helper program you provide. Use this for a helper you
+built yourself, such as one for another operating system. The module ships a helper for Windows
+only.
+
+```cfc
+// config/ColdBox.cfc
+moduleSettings = {
+    cbcloudscraper : {
+        binaryPath : "C:\tools\cbcloudscraper\cbcloudscraper.exe"
+    }
+};
 ```
 
-The `update` action asks for confirmation before it downloads a missing or outdated helper.
-
-When you run `box update cbcloudscraper`, the module version may change. The next request checks
-the stored helper's release tag. The module downloads the matching helper when the tags do not
-match.
+`binaryPath` always takes priority over the helper in the module.
 
 ## Deploy to a server
 
-Most applications do not commit the `modules/` directory, so every production deploy starts
-without the helper program. Without a deploy step, the first request after a deploy pays the
-GitHub download — a problem when that request is an unattended scheduled task. Two ways to
-provision the helper ahead of the first request:
+Run `box install` on the server, or as a deploy step. Nothing else is needed for the helper.
 
-1. Run the install task as part of the deploy, after `box install`:
-
-   ```bash
-   box task run taskFile=modules/cbcloudscraper/tasks/Binary.cfc :action=install
-   ```
-
-2. Or call `warmup()` from your application's startup code. It downloads the helper when needed
-   and throws `cbcloudscraper.BinaryUnavailable` when it cannot, so a bad deploy fails at startup
-   instead of at the first request.
-
-Two more production recommendations:
-
-- Set an explicit `workingDirectory`. The default lives under `java.io.tmpdir`, which changes
-  with how the server process starts, and two applications on the same server share the same
-  default directory.
-- If your server cannot reach GitHub, see
-  [Use the module without GitHub access](#use-the-module-without-github-access).
-
-## Use the module without GitHub access
-
-Download `cbcloudscraper-win64.zip` from the matching GitHub Release on a computer that can
-reach GitHub. Copy the extracted folder to the server. Then point the module at the extracted
-`cbcloudscraper.exe` file:
-
-```cfc
-// config/ColdBox.cfc
-moduleSettings = {
-    cbcloudscraper : {
-        binaryPath         : "C:\tools\cbcloudscraper\cbcloudscraper.exe",
-        autoDownloadBinary : false
-    }
-};
-```
-
-`binaryPath` always takes priority. The module does not download or update the helper when this
-setting contains a path.
-
-You can also unzip the release archive into the module's `bin/` directory instead of setting
-`binaryPath`. A hand-copied helper has no version stamp file, so the module treats it as current
-and never replaces it automatically. When you update the module, replace the helper by hand as
-well.
-
-## Checksum verification
-
-Each release includes the helper archive and a `.sha256` checksum file. A SHA-256 checksum is a value
-calculated from the contents of a file. The module calculates the archive's checksum and compares it
-with the published value. If the values differ, the module deletes the archive and throws
-`cbcloudscraper.BinaryUnavailable`. The `verifyChecksum` setting enables this check by default.
-
-The `strictChecksum` setting controls what happens when the `.sha256` file cannot be read:
-
-- **`strictChecksum : false`, the default.** The module logs a warning and installs the helper
-  without verifying it.
-- **`strictChecksum : true`.** The module deletes the downloaded archive and throws
-  `cbcloudscraper.BinaryUnavailable`.
-
-Set `strictChecksum` to `true` if the module must never install an unverified helper. The install
-will also stop when the checksum file is missing or cannot be downloaded.
-
-```cfc
-// config/ColdBox.cfc
-moduleSettings = {
-    cbcloudscraper : {
-        verifyChecksum : true,
-        strictChecksum : true
-    }
-};
-```
-
-The `Binary.cfc` task takes the same option as a flag:
-
-```bash
-box task run taskFile=modules/cbcloudscraper/tasks/Binary.cfc :action=install :strict=true
-```
+One production recommendation: set an explicit `workingDirectory`. The default lives under
+`java.io.tmpdir`, which changes with how the server process starts, and two applications on the
+same server share the same default directory.
 
 ## Store cookies between requests
 
@@ -562,13 +488,9 @@ gets a process slot before it waits for the domain lock. Waiting threads can the
 process slot and prevent requests to other domains from starting. Leave the cookie cache disabled
 when you crawl one site in parallel. You can also set `useCookieCache=false` on those requests.
 
-**Do not update the helper program while requests are running.** An update removes and recreates
-the entire platform folder under `bin/`. A request can fail if the update changes these files
-while the helper program starts or runs. The lock for an automatic first-request download does
-not protect a manual update from the CommandBox task. Run
-`box task run taskFile=modules/cbcloudscraper/tasks/Binary.cfc :action=update` during a
-maintenance window. You can also call `warmup()` during application startup so the download
-finishes before the application accepts requests.
+**Do not update the module while requests are running.** `box install` and `box update` replace
+the helper files under `bin/`. A request can fail if these files change while the helper program
+starts or runs. Update the module during a maintenance window.
 
 ## Configuration
 
@@ -577,13 +499,7 @@ Add overrides under `moduleSettings.cbcloudscraper` in your application's
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `binaryPath` | `""` | Uses an existing helper program at this full path. A value here disables automatic binary selection and downloads. |
-| `binaryDirectory` | `""` | Stores downloaded helpers under this directory. An empty string uses the module's `bin/` directory. |
-| `autoDownloadBinary` | `true` | Downloads a missing or outdated helper from the release server. |
-| `binaryBaseURL` | `""` | Overrides the GitHub Releases download base URL. An empty string derives the URL from `box.json`. |
-| `binaryReleaseTag` | `""` | Overrides the release tag used for the helper. An empty string uses `v` followed by the module version. |
-| `verifyChecksum` | `true` | Checks the downloaded ZIP file against its published SHA-256 checksum when the checksum is available. |
-| `strictChecksum` | `false` | Stops the install when the SHA-256 file cannot be read. The default logs a warning and installs the helper without verifying it. See [Checksum verification](#checksum-verification). |
+| `binaryPath` | `""` | Uses the helper program at this full path. An empty string uses the helper that ships with the module. See [Use your own helper](#use-your-own-helper). |
 | `defaultTimeout` | `30` | Sets the default HTTP timeout in seconds. |
 | `defaultDownloadTimeout` | `300` | Used instead of `defaultTimeout` when a request sets `downloadTo` and does not set its own `timeout`. |
 | `downloadOnlyOn2xx` | `true` | Sets the module-wide default for the `downloadOnlyOn2xx` request option. |

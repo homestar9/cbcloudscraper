@@ -7,6 +7,26 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+### Removed
+
+These changes can break an application. Read them before you update from 1.x.
+
+- The module no longer downloads the helper. The helper ships inside the package, and `box install`
+  delivers it. If the helper is missing, requests fail with `cbcloudscraper.BinaryUnavailable`. Run
+  `box install cbcloudscraper --force` to install the module again.
+- The settings `binaryDirectory`, `autoDownloadBinary`, `binaryBaseURL`, `binaryReleaseTag`,
+  `verifyChecksum`, and `strictChecksum`. Remove them from your `moduleSettings`. The module ignores
+  them if they stay. To use a helper in another folder, set `binaryPath` to its full path.
+- The CommandBox task `tasks/Binary.cfc`. Remove any deploy step that runs it.
+- The `BinaryDownloader@cbcloudscraper` model, and the `install()` and `status()` methods of
+  `BinaryProvisioner@cbcloudscraper`.
+- Releases no longer attach `cbcloudscraper-win64.zip` to the GitHub Release. Versions up to 1.2.0
+  still download it from their own releases.
+
+### Changed
+
+- `warmup()` only checks that the helper is there. It no longer downloads anything.
+
 ## [2.0.0-beta.1] - 2026-12-24
 
 ### Changed
